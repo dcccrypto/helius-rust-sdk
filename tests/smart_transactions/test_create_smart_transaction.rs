@@ -353,6 +353,61 @@ async fn test_create_smart_transaction_errors_on_failed_simulation() {
     );
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn test_get_compute_units_thread_safe_errors_on_failed_simulation() {
+    let (mut server, helius) = setup_mock().await;
+
+    mock_latest_blockhash(&mut server);
+    mock_simulate_transaction_failed(&mut server);
+
+    let payer = Keypair::new();
+    let result = helius
+        .get_compute_units_thread_safe(
+            vec![system_instruction::transfer(
+                &payer.pubkey(),
+                &Pubkey::new_unique(),
+                1000,
+            )],
+            payer.pubkey(),
+            vec![],
+            Some(&[&payer]),
+            TransactionVersion::Auto,
+        )
+        .await;
+
+    assert!(
+        result.is_err(),
+        "a failed simulation must surface as an error, got {result:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_create_smart_transaction_with_seeds_errors_on_failed_simulation() {
+    let (mut server, helius) = setup_mock().await;
+
+    mock_latest_blockhash(&mut server);
+    mock_priority_fee_estimate(&mut server);
+    mock_simulate_transaction_failed(&mut server);
+
+    let payer_seed = [42u8; 32];
+    let payer = keypair_from_seed(&payer_seed).unwrap();
+    let config = CreateSmartTransactionSeedConfig {
+        instructions: vec![system_instruction::transfer(
+            &payer.pubkey(),
+            &Pubkey::new_unique(),
+            1000,
+        )],
+        signer_seeds: vec![payer_seed],
+        ..Default::default()
+    };
+
+    let result = helius.create_smart_transaction_with_seeds(&config).await;
+    assert!(
+        result.is_err(),
+        "a failed simulation must surface as an error, got {result:?}"
+    );
+}
+
 /// Drives `loaded_accounts_data_size_limit` end to end and asserts it reaches the v1 header, rather
 /// than only testing the resolver in isolation.
 #[tokio::test(flavor = "multi_thread")]
